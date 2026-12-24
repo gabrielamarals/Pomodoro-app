@@ -2,8 +2,7 @@
 
 Foco is a bilingual study productivity tracker that combines a Pomodoro timer with session history, goals, categories and study analytics. It was built as a practical project to deepen my knowledge of Python, SQL, REST APIs, authentication and full-stack integration.
 
-**Live application:** https://foco-pomodoro.gabrielamarals.workers.dev  
-**API health:** https://foco-api-thc3.onrender.com/health
+[Live application](https://foco-pomodoro.gabrielamarals.workers.dev/) · [Sign in](https://foco-pomodoro.gabrielamarals.workers.dev/login) · [API health through the Worker](https://foco-pomodoro.gabrielamarals.workers.dev/api/health) · [Direct API health](https://foco-api-thc3.onrender.com/health)
 
 [Guia de recuperação, publicação e hospedagem em português](docs/DEPLOY.md)
 
@@ -31,7 +30,7 @@ Foco is a bilingual study productivity tracker that combines a Pomodoro timer wi
 - SQLAlchemy 2
 - Alembic
 - SQLite for local development
-- PostgreSQL in production
+- PostgreSQL on Neon in production
 - Argon2 password hashing
 - Google OAuth 2.0 / OpenID Connect
 
@@ -50,7 +49,7 @@ Browser
   → React/Vinext front-end (Cloudflare Worker)
   → same-origin /api proxy
   → FastAPI API (Render)
-  → PostgreSQL (production)
+  → PostgreSQL (Neon)
 
 Local development
   → FastAPI API
@@ -78,8 +77,9 @@ frontend/
   worker/         # Cloudflare Worker and /api proxy
 migrations/       # Alembic migrations
 tests/            # automated API tests
-docs/             # project planning and historical notes
-render.yaml       # back-end and PostgreSQL deployment configuration
+docs/             # deployment guide, project planning and historical notes
+render.yaml       # Render web service and environment settings
+compose.yaml      # optional VPS setup with FastAPI, PostgreSQL and Caddy
 ```
 
 ## Run locally
@@ -142,17 +142,17 @@ The example environment files contain names and non-sensitive examples only.
 
 ## Database and migrations
 
-Production uses PostgreSQL and applies migrations with:
+The Render service connects to PostgreSQL on Neon using `DATABASE_URL`. Set this variable in the Render dashboard to the direct Neon connection URL with TLS enabled. Render runs the following command before starting Uvicorn:
 
 ```bash
 alembic upgrade head
 ```
 
-`render.yaml` runs the migration before starting Uvicorn. Local SQLite data is never copied to production.
+The migration creates the schema in the configured database. Local SQLite data stays on your machine. For deployment, backup and restore instructions, see the [Portuguese guide](docs/DEPLOY.md).
 
 ## Tests and quality checks
 
-Back-end tests cover API health, authentication, onboarding, preferences, idempotent session creation and isolation of data between users.
+Back-end tests cover API health, database outages, authentication, onboarding, preferences, idempotent session creation and isolation of data between users. The restart test verifies that a user can sign in and retrieve a saved Pomodoro after the API restarts.
 
 ```powershell
 python -m unittest discover -s tests -v
@@ -163,10 +163,11 @@ Front-end checks:
 ```powershell
 cd frontend
 pnpm run lint
+pnpm exec tsc --noEmit
 pnpm run build
 ```
 
-GitHub Actions runs these checks automatically for pushes and pull requests targeting `main`.
+GitHub Actions runs the API tests, front-end lint and build on pushes and pull requests targeting `main`.
 
 ## Security notes
 
