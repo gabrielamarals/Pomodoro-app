@@ -105,14 +105,17 @@ def create_or_link_google_user(email: str, google_sub: str):
     normalized_email = email.strip().lower()
     with engine.begin() as connection:
         existing = connection.execute(
-            select(users.c.id, users.c.email, users.c.created_at)
+            select(users.c.id, users.c.email, users.c.created_at, users.c.google_sub)
             .where(users.c.email == normalized_email)
+            .with_for_update()
         ).mappings().first()
         if existing:
+            if existing["google_sub"] and existing["google_sub"] != google_sub:
+                raise ValueError("This email is linked to a different Google account.")
             connection.execute(
                 update(users).where(users.c.id == existing["id"]).values(google_sub=google_sub)
             )
-            user = dict(existing)
+            user = {key: existing[key] for key in ("id", "email", "created_at")}
         else:
             created_at = datetime.now().isoformat(timespec="seconds")
             try:

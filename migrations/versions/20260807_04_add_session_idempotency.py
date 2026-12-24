@@ -16,15 +16,19 @@ depends_on = None
 
 
 def upgrade() -> None:
-    with op.batch_alter_table("sessions") as batch_op:
-        batch_op.add_column(sa.Column("client_session_id", sa.String(length=36), nullable=True))
-        batch_op.create_unique_constraint(
-            "uq_sessions_user_client_session",
-            ["user_id", "client_session_id"],
-        )
+    # Revision 01 creates the current metadata on a fresh database.
+    inspector = sa.inspect(op.get_bind())
+    columns = {column["name"] for column in inspector.get_columns("sessions")}
+    constraints = inspector.get_unique_constraints("sessions")
+    if "client_session_id" not in columns:
+        op.add_column("sessions", sa.Column("client_session_id", sa.String(36), nullable=True))
+    if any(c["column_names"] == ["user_id", "client_session_id"] for c in constraints):
+        return
+    if inspector.dialect.name == "sqlite":
+        op.create_index("uq_sessions_user_client_session", "sessions", ["user_id", "client_session_id"], unique=True)
+    else:
+        op.create_unique_constraint("uq_sessions_user_client_session", "sessions", ["user_id", "client_session_id"])
 
 
 def downgrade() -> None:
-    with op.batch_alter_table("sessions") as batch_op:
-        batch_op.drop_constraint("uq_sessions_user_client_session", type_="unique")
-        batch_op.drop_column("client_session_id")
+    raise RuntimeError("Restore a verified backup instead of dropping session data.")

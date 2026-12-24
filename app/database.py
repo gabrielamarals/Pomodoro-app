@@ -36,16 +36,16 @@ def ensure_user_settings(user_id: int) -> None:
     """Create default profile and preference rows without overwriting user data."""
     now = _now()
     with engine.begin() as connection:
-        if connection.execute(select(profiles.c.user_id).where(profiles.c.user_id == user_id)).first() is None:
+        for table in (profiles, user_preferences):
+            if connection.execute(select(table.c.user_id).where(table.c.user_id == user_id)).first():
+                continue
             try:
-                connection.execute(insert(profiles).values(user_id=user_id, created_at=now, updated_at=now))
+                with connection.begin_nested():
+                    connection.execute(insert(table).values(user_id=user_id, created_at=now, updated_at=now))
             except IntegrityError:
-                pass
-        if connection.execute(select(user_preferences.c.user_id).where(user_preferences.c.user_id == user_id)).first() is None:
-            try:
-                connection.execute(insert(user_preferences).values(user_id=user_id, created_at=now, updated_at=now))
-            except IntegrityError:
-                pass
+                # A concurrent request may have created the same settings.
+                if not connection.execute(select(table.c.user_id).where(table.c.user_id == user_id)).first():
+                    raise
 
 
 def get_profile(user_id: int):
