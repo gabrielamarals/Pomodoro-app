@@ -19,7 +19,7 @@ export function useSessionsByCategory(categoryId: number | null) {
 
     const controller = new AbortController();
 
-    async function loadSessions() {
+    async function loadSessions(categoryId: number) {
       try {
         setSessions(null);
         setHasError(false);
@@ -31,7 +31,7 @@ export function useSessionsByCategory(categoryId: number | null) {
       }
     }
 
-    void loadSessions();
+    void loadSessions(categoryId);
     return () => controller.abort();
   }, [categoryId]);
 

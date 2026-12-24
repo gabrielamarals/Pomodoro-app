@@ -10,12 +10,11 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from typing import Literal
 import uvicorn
-from dotenv import load_dotenv
-from fastapi.responses import RedirectResponse
+from sqlalchemy.exc import OperationalError, TimeoutError as PoolTimeout
+from fastapi.responses import JSONResponse, RedirectResponse
 from google.auth.transport import requests as google_requests
 from google.oauth2 import id_token
 
-load_dotenv()
 from app.auth import (
     authenticate_user,
     create_auth_session,
@@ -45,7 +44,7 @@ from app.database import (
     update_preferences,
     ensure_user_settings,
 )
-from app.db import database_is_available
+from app.db import PRODUCTION, database_is_available, engine
 from app.errors import CategoryAccessError, DuplicateCategoryError
 
 class UserCreate(BaseModel):
@@ -112,12 +111,16 @@ class PreferencesUpdate(BaseModel):
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     initialize_database()
-    yield
+    try:
+        yield
+    finally:
+        engine.dispose()
 
 
 app = FastAPI(title="Foco API", version="0.2.0", lifespan=lifespan)
 
-default_frontend_origins = "http://localhost:3000,http://127.0.0.1:3000"
+FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:3000")
+default_frontend_origins = FRONTEND_URL if PRODUCTION else "http://localhost:3000,http://127.0.0.1:3000"
 frontend_origins = [
     origin.strip().rstrip("/")
     for origin in os.getenv("CORS_ORIGINS", default_frontend_origins).split(",")
@@ -130,11 +133,24 @@ GOOGLE_REDIRECT_URI = os.getenv(
     "GOOGLE_REDIRECT_URI",
     "http://localhost:8000/auth/google/callback",
 )
-FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:3000")
-COOKIE_SECURE = os.getenv("COOKIE_SECURE", "false").lower() == "true"
+COOKIE_SECURE = os.getenv("COOKIE_SECURE", "true" if PRODUCTION else "false").lower() == "true"
 COOKIE_SAMESITE = os.getenv("COOKIE_SAMESITE", "lax").lower()
 if COOKIE_SAMESITE not in {"lax", "strict", "none"}:
     raise RuntimeError("COOKIE_SAMESITE must be lax, strict, or none.")
+
+
+if PRODUCTION and (
+    not COOKIE_SECURE or not FRONTEND_URL.startswith("https://")
+    or any(not origin.startswith("https://") for origin in frontend_origins)
+    or (GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET and not GOOGLE_REDIRECT_URI.startswith("https://"))
+):
+    raise RuntimeError("Production requires HTTPS origins and secure cookies.")
+
+
+@app.exception_handler(OperationalError)
+@app.exception_handler(PoolTimeout)
+async def unavailable_database(_request: Request, _error: Exception):
+    return JSONResponse(status_code=503, content={"detail": "Database unavailable."})
 
 
 def set_session_cookie(response: Response, session_token: str) -> None:
@@ -367,7 +383,7 @@ def edit_preferences(preferences: PreferencesUpdate, request: Request):
 def logout_user(request: Request, response: Response):
     revoke_auth_session(request.cookies.get("session_token"))
     response.delete_cookie(
-        "session_token", path="/", secure=COOKIE_SECURE, samesite=COOKIE_SAMESITE,
+        "session_token", path="/", secure=COOKIE_SECURE, samesite=COOKIE_SAMESITE, httponly=True,
     )
 
 @app.get("/auth/google/login")
@@ -439,7 +455,7 @@ def google_callback(
 
     email = claims.get("email")
     google_sub = claims.get("sub")
-    if not email or not google_sub:
+    if not email or not google_sub or claims.get("email_verified") is not True:
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail="Google did not return a usable identity.")
 
     try:

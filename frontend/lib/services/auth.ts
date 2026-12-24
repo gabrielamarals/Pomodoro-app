@@ -40,6 +40,7 @@ type AuthCredentials = {
 
 async function parseResponse(response: Response) {
   if (response.ok) return response.json();
+  if (response.status >= 500) throw new Error("API unavailable.");
   const body = (await response.json().catch(() => null)) as { detail?: string } | null;
   throw new Error(body?.detail ?? "Não foi possível concluir a operação.");
 }

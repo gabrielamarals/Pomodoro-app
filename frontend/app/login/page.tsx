@@ -43,7 +43,10 @@ export default function LoginPage() {
       }
     } catch (submissionError) {
       const message = submissionError instanceof Error ? submissionError.message : "";
-      setError(message.includes("already registered") ? t("emailRegistered") : message.includes("Invalid email") ? t("invalidCredentials") : t("genericError"));
+      if (message.includes("already registered")) setError(t("emailRegistered"));
+      else if (message.includes("Invalid email")) setError(t("invalidCredentials"));
+      else if (message === "API unavailable." || submissionError instanceof TypeError) setError(t("apiUnavailable"));
+      else setError(t("genericError"));
     } finally {
       setIsSubmitting(false);
     }

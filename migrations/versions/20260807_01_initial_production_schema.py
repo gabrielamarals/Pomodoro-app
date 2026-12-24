@@ -20,4 +20,4 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    metadata.drop_all(bind=op.get_bind())
+    raise RuntimeError("Restore a verified backup instead of dropping application tables.")

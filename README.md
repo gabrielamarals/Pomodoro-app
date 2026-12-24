@@ -5,6 +5,8 @@ Foco is a bilingual study productivity tracker that combines a Pomodoro timer wi
 **Live application:** https://foco-pomodoro.gabrielamarals.workers.dev  
 **API health:** https://foco-api-thc3.onrender.com/health
 
+[Guia de recuperação, publicação e hospedagem em português](docs/DEPLOY.md)
+
 ## Features
 
 - configurable focus and rest timer with pause, resume and immersive mode;
@@ -119,7 +121,7 @@ Copy `.env.example` to `.env` only for local development. Never commit `.env` fi
 
 | Variable | Purpose |
 |---|---|
-| `DATABASE_URL` | PostgreSQL URL in production; empty uses local SQLite |
+| `DATABASE_URL` | Required PostgreSQL URL in production; empty uses SQLite only in development |
 | `FRONTEND_URL` | public front-end URL |
 | `CORS_ORIGINS` | allowed origins separated by commas |
 | `COOKIE_SECURE` | `true` when using HTTPS in production |

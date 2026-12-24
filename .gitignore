@@ -2,7 +2,15 @@
 __pycache__/
 *.py[cod]
 *.db
-.env
+.env*
+!.env.example
+*.dump
+*.sql
+*.db-*
+*.sqlite*
+*.backup
+*.pem
+backups/
 
 frontend/node_modules/
 frontend/.next/

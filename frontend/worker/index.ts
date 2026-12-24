@@ -1,9 +1,10 @@
+/// <reference types="vite/client" />
 /** Cloudflare Worker entry point for the Foco web application. */
 import { handleImageOptimization, DEFAULT_DEVICE_SIZES, DEFAULT_IMAGE_SIZES } from "vinext/server/image-optimization";
 import handler from "vinext/server/app-router-entry";
 
 interface Env {
-  ASSETS: Fetcher;
+  ASSETS: { fetch(request: Request): Promise<Response> };
   API_ORIGIN?: string;
   IMAGES: {
     input(stream: ReadableStream): {
@@ -41,12 +42,21 @@ const worker = {
         );
       }
 
-      const targetUrl = new URL(url.pathname.replace(/^\/api/, "") || "/", apiOrigin);
+      const targetUrl = new URL(apiOrigin);
+      if (!isLocalRequest && targetUrl.protocol !== "https:") {
+        return Response.json({ detail: "HTTPS required." }, { status: 503 });
+      }
+      // Assign the path separately so /api//host cannot change the upstream.
+      targetUrl.pathname = url.pathname.slice(4) || "/";
       targetUrl.search = url.search;
       const headers = new Headers(request.headers);
       headers.set("x-forwarded-host", url.host);
       headers.set("x-forwarded-proto", url.protocol.replace(":", ""));
-      return fetch(new Request(targetUrl, { method: request.method, headers, body: request.body, redirect: "manual" }));
+      try {
+        return await fetch(new Request(targetUrl, { method: request.method, headers, body: request.body, redirect: "manual" }));
+      } catch {
+        return Response.json({ detail: "API unavailable." }, { status: 503 });
+      }
     }
 
     if (url.pathname === "/_vinext/image") {

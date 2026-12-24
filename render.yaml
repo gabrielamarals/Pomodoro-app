@@ -4,34 +4,26 @@ services:
     runtime: python
     plan: free
     buildCommand: pip install -r requirements.txt
-    startCommand: alembic upgrade head && uvicorn app.api:app --host 0.0.0.0 --port $PORT
+    startCommand: alembic upgrade head && uvicorn app.api:app --host 0.0.0.0 --port $PORT --no-access-log
     healthCheckPath: /health
     envVars:
       - key: PYTHON_VERSION
-        value: 3.12.8
+        value: 3.12.12
       - key: ENVIRONMENT
         value: production
       - key: DATABASE_URL
-        fromDatabase:
-          name: foco-database
-          property: connectionString
+        sync: false
       - key: COOKIE_SECURE
         value: "true"
       - key: COOKIE_SAMESITE
         value: lax
       - key: FRONTEND_URL
-        sync: false
+        value: https://foco-pomodoro.gabrielamarals.workers.dev
       - key: CORS_ORIGINS
-        sync: false
+        value: https://foco-pomodoro.gabrielamarals.workers.dev
       - key: GOOGLE_CLIENT_ID
         sync: false
       - key: GOOGLE_CLIENT_SECRET
         sync: false
       - key: GOOGLE_REDIRECT_URI
-        sync: false
-
-databases:
-  - name: foco-database
-    plan: free
-    databaseName: foco
-    user: foco
+        value: https://foco-pomodoro.gabrielamarals.workers.dev/api/auth/google/callback

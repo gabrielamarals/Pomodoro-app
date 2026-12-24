@@ -2,6 +2,10 @@ import os
 from pathlib import Path
 import tempfile
 import unittest
+import subprocess
+import sys
+from unittest.mock import patch
+from sqlalchemy.exc import OperationalError
 from uuid import uuid4
 
 
@@ -13,6 +17,7 @@ from fastapi.testclient import TestClient
 
 from app.api import app
 from app.db import engine
+from app.auth import get_user_by_email
 
 
 def tearDownModule():
@@ -38,6 +43,34 @@ class ApiFlowTests(unittest.TestCase):
     def test_health_and_unauthenticated_access(self):
         self.assertEqual(self.client_a.get("/health").json(), {"status": "ok", "database": "connected"})
         self.assertEqual(self.client_a.get("/sessions/recent").status_code, 401)
+
+    def test_database_outage_returns_503(self):
+        with patch.object(engine, "connect", side_effect=OperationalError(None, None, Exception())):
+            self.assertEqual(self.client_a.get("/health").status_code, 503)
+            self.assertEqual(self.client_a.post("/auth/login", json={
+                "email": "test@example.com", "password": "safe-password"
+            }).status_code, 503)
+
+    def test_register_login_and_logout(self):
+        email = "new@example.com"
+        self._create_and_login(self.client_a, email)
+        self.assertTrue(get_user_by_email(email)["password_hash"].startswith("$argon2id$"))
+        self.assertEqual(self.client_a.get("/auth/me").json()["email"], email)
+        self.assertEqual(self.client_a.post("/auth/register", json={
+            "email": email, "password": "safe-password"
+        }).status_code, 409)
+        self.assertEqual(self.client_b.post("/auth/login", json={
+            "email": email, "password": "wrong-password"
+        }).status_code, 401)
+        self.assertFalse(self.client_b.cookies)
+        self.assertEqual(self.client_a.post("/auth/logout").status_code, 204)
+        self.assertEqual(self.client_a.get("/auth/me").status_code, 401)
+
+    def test_production_refuses_empty_or_sqlite_url(self):
+        for url in ("", "sqlite:///temporary.db"):
+            result = subprocess.run([sys.executable, "-c", "import app.db"],
+                env={**os.environ, "ENVIRONMENT": "production", "DATABASE_URL": url}, capture_output=True)
+            self.assertIn(b"Production requires a PostgreSQL DATABASE_URL", result.stderr)
 
     def test_users_cannot_read_each_others_data(self):
         self._create_and_login(self.client_a, "a@example.com")

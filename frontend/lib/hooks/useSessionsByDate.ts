@@ -21,7 +21,7 @@ export function useSessionsByDate(date: string | null) {
     setSessions(null);
     setHasError(false);
 
-    async function loadSessions() {
+    async function loadSessions(date: string) {
       try {
         const data = await fetchSessionsByDate(date, controller.signal);
         setSessions(data);
@@ -31,7 +31,7 @@ export function useSessionsByDate(date: string | null) {
       }
     }
 
-    loadSessions();
+    void loadSessions(date);
     return () => controller.abort();
   }, [date]);
 
